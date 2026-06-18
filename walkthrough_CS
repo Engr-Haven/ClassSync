@@ -1,0 +1,244 @@
+# ClassSync — Developer Walkthrough
+
+## What is ClassSync?
+
+ClassSync turns a student's weekly class timetable into **recurring Google Calendar events** — automatically. Students sign in once with Google, enter their schedule, pick their semester dates, set reminders, and hit **Sync**. Google Calendar handles all notifications from that point forward.
+
+---
+
+## Project State (as of June 2026)
+
+The repository lives at `c:\Users\DELL\Desktop\ClassSync\` and currently contains **one folder**:
+
+```
+ClassSync/
+└── client-side/       ← Vite + React 19 + Tailwind CSS v4 scaffold
+```
+
+The scaffold is **completely blank** — `App.jsx` returns an empty fragment, `index.css` contains only `@import "tailwindcss"`. There is **no backend**. All MVP work will be frontend-only.
+
+---
+
+## Architecture Overview
+
+```
+┌─────────────────────────────────────────────────────┐
+│                   Browser (SPA)                      │
+│                                                      │
+│   LandingPage  ──▶  Google OAuth 2.0 popup           │
+│        │                    │                        │
+│        │              Access Token                   │
+│        ▼                    │                        │
+│   DashboardPage ◀───────────┘                        │
+│        │                                             │
+│   TimetableGrid  ──▶  AddClassModal                  │
+│   ClassList                                          │
+│        │                                             │
+│   SemesterPicker + ReminderConfig                    │
+│        │                                             │
+│   SyncButton ──▶  Google Calendar API v3  ──▶  📅    │
+└─────────────────────────────────────────────────────┘
+```
+
+**No server is involved.** The Google OAuth implicit flow issues an access token directly to the browser. The app then uses that token to call the Google Calendar REST API directly.
+
+---
+
+## Key Integration Points
+
+### 1. Google OAuth (Authentication)
+
+We use **Google Identity Services (GIS)** — Google's modern auth library.
+
+```html
+<!-- Loaded dynamically in AuthContext.jsx -->
+<script src="https://accounts.google.com/gsi/client"></script>
+```
+
+The flow:
+1. User clicks "Sign in with Google"
+2. `google.accounts.oauth2.initTokenClient()` opens a consent popup
+3. User grants **Google Calendar** scope
+4. GIS returns an `access_token` (valid ~1 hour)
+5. Token + user profile stored in `AuthContext`
+
+**Required OAuth Scope:**
+```
+https://www.googleapis.com/auth/calendar
+```
+
+**Client ID** must be stored in `.env`:
+```
+VITE_GOOGLE_CLIENT_ID=xxxx.apps.googleusercontent.com
+```
+
+---
+
+### 2. Google Calendar API — Recurring Events
+
+Each class becomes one Google Calendar event with an RRULE recurrence rule.
+
+**Example: Monday 9am–11am class, semester runs Sep 1 – Dec 15:**
+
+```js
+{
+  summary: "CSC101 — Introduction to Programming",
+  start: { dateTime: "2026-09-07T09:00:00", timeZone: "Africa/Lagos" },
+  end:   { dateTime: "2026-09-07T11:00:00", timeZone: "Africa/Lagos" },
+  recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261215T235959Z"],
+  reminders: {
+    useDefault: false,
+    overrides: [{ method: "popup", minutes: 10 }]
+  }
+}
+```
+
+> **Key detail**: `start.dateTime` must be the **first occurrence** of the class within the semester (not just the semester start date — it must be the correct day-of-week on or after semester start). The `recurrence.js` utility handles this calculation.
+
+---
+
+### 3. Local Persistence (localStorage)
+
+Since there's no backend, the timetable is saved to `localStorage` on every state change:
+
+```
+localStorage["classsync_timetable"] = JSON.stringify({
+  classes: [...],
+  semesterStart: "2026-09-01",
+  semesterEnd:   "2026-12-15",
+  reminders:     [10, 60]
+})
+```
+
+After a successful sync, each class object stores the returned `calendarEventId` so events can be deleted (unsynced) later.
+
+---
+
+## Component Responsibilities
+
+| Component | What it does |
+|---|---|
+| `AuthContext` | Holds Google access token + user profile; exposes `signIn`, `signOut` |
+| `TimetableContext` | Holds all class data + semester config; persists to localStorage |
+| `LandingPage` | Marketing hero + Google Sign-In CTA |
+| `DashboardPage` | Protected shell — renders timetable + sync controls |
+| `TimetableGrid` | Visual Mon–Sun grid with class cards in correct time slots |
+| `AddClassModal` | Form for creating/editing a class (name, day, times, color, etc.) |
+| `ClassList` | Compact list view with edit/delete per class |
+| `SemesterPicker` | Start + end date inputs with validation |
+| `ReminderConfig` | Reminder time checkboxes (10min, 30min, 1hr, 1day) |
+| `SyncButton` | Orchestrates sync; shows idle/syncing/success/error states |
+| `useCalendarSync` | Hook that calls `googleCalendar.js` service for all classes |
+| `googleCalendar.js` | Raw fetch calls to Calendar API (create, delete, list events) |
+| `recurrence.js` | Builds RRULE strings; computes first occurrence date |
+
+---
+
+## User Workflow (Step by Step)
+
+```
+1. Visit ClassSync  →  LandingPage shown
+2. Click "Sign in with Google"
+       │
+       ▼
+   Google consent popup (Calendar scope)
+       │
+       ▼
+3. Token received  →  Redirected to /dashboard
+4. Add classes via "+" button on the grid
+   - Fill: name, code, day, start time, end time, room, lecturer, color
+   - Click Save  →  class appears on grid
+5. Set semester dates  (e.g., Sep 1 → Dec 15)
+6. Configure reminders  (e.g., 10 min + 1 day before)
+7. Click "Sync to Google Calendar"
+       │
+       ▼
+   For each class:
+     - Calculate first occurrence date
+     - Build RRULE string
+     - POST to Calendar API  →  get eventId back
+     - Store eventId on class object
+       │
+       ▼
+8. Toast: "12 classes synced successfully!"
+9. Google Calendar now has all events + reminders ✓
+```
+
+---
+
+## Getting Started (Developer Setup)
+
+### Prerequisites
+- Node.js 18+
+- A Google Cloud project with Calendar API enabled
+- OAuth 2.0 Client ID (Web Application)
+
+### Steps
+
+```bash
+# 1. Navigate to client-side
+cd "c:\Users\DELL\Desktop\ClassSync\client-side"
+
+# 2. Install dependencies (already done, but after adding new packages):
+npm install react-router-dom uuid
+
+# 3. Create environment file
+# Create .env in client-side/ with:
+# VITE_GOOGLE_CLIENT_ID=your_client_id.apps.googleusercontent.com
+
+# 4. Start dev server
+npm run dev
+# → http://localhost:5173
+```
+
+### Google Cloud Console Checklist
+- [ ] Project created: "ClassSync"
+- [ ] Google Calendar API enabled
+- [ ] OAuth consent screen configured (External, scopes: `calendar`)
+- [ ] OAuth 2.0 Client ID created (Web Application type)
+- [ ] `http://localhost:5173` added to Authorized JavaScript Origins
+- [ ] Client ID copied to `.env`
+
+---
+
+## Design System
+
+The app uses **Tailwind CSS v4** (already installed via `@tailwindcss/vite` plugin).
+
+**Proposed color palette:**
+| Token | Value | Usage |
+|---|---|---|
+| Primary | `#4F46E5` (Indigo 600) | Buttons, links, active states |
+| Primary Dark | `#3730A3` | Hover states |
+| Success | `#10B981` | Sync success |
+| Warning | `#F59E0B` | Pending changes |
+| Error | `#EF4444` | Errors |
+| Surface | `#0F172A` | Dark background |
+| Card | `#1E293B` | Card backgrounds |
+| Border | `#334155` | Dividers |
+
+**Typography:** Inter (Google Fonts) — already planned for `index.css`
+
+---
+
+## Important Caveats
+
+> **Token expiry**: The Google access token expires after 1 hour. If a student leaves the dashboard open and tries to sync after 1 hour, the API call will fail with a 401. The app should detect this and prompt re-authentication.
+
+> **Re-sync**: If a student edits a class after syncing, the old calendar event must be **deleted** (using stored `calendarEventId`) before a new one is created. A "Re-sync" flow handles this.
+
+> **Timezone**: Events must use the user's local timezone. Use `Intl.DateTimeFormat().resolvedOptions().timeZone` to detect it automatically.
+
+> **No backend = no refresh tokens**: The implicit flow does not provide refresh tokens. Students must re-authenticate each session. This is acceptable for MVP.
+
+---
+
+## What's Next
+
+See [implementation_plan.md](file:///C:/Users/DELL/.gemini/antigravity-ide/brain/3b361a8f-6fd5-4e95-8b7f-050bf0cd943b/implementation_plan.md) for the full phased delivery plan and proposed file changes.
+
+Once you approve the plan, development will proceed in this order:
+1. **Phase 1** — Auth + Landing Page
+2. **Phase 2** — Timetable CRUD (Add/Edit/Delete classes)
+3. **Phase 3** — Semester + Reminders + Calendar Sync
+4. **Phase 4** — Polish, Toasts, Responsive layout
