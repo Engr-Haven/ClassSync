@@ -21,8 +21,17 @@ export async function createEvent(accessToken, eventBody) {
   );
 
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.error?.message || `Calendar API error: ${res.status}`);
+    let message = `Calendar API error: ${res.status}`;
+    try {
+      const text = await res.text();
+      try {
+        const err = JSON.parse(text);
+        message = err?.error?.message || err?.message || message;
+      } catch {
+        if (text) message = text.slice(0, 200);
+      }
+    } catch { /* ignore */ }
+    throw new Error(message);
   }
 
   return res.json();
@@ -44,15 +53,4 @@ export async function deleteEvent(accessToken, eventId) {
   }
 }
 
-/** List events (used to verify sync). */
-export async function listEvents(accessToken, maxResults = 50) {
-  const res = await fetch(
-    `${BASE_URL}/calendars/${encodeURIComponent(CALENDAR_ID)}/events?maxResults=${maxResults}&orderBy=startTime&singleEvents=true`,
-    {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    }
-  );
 
-  if (!res.ok) throw new Error(`Failed to list events: ${res.status}`);
-  return res.json();
-}

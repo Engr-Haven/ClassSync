@@ -1,18 +1,18 @@
+import { useCallback } from 'react';
 import { useTimetable } from '../../context/TimetableContext';
 import { formatReminder } from '../../utils/dateHelpers';
 
-const PRESET_REMINDERS = [10, 30, 60, 1440]; // minutes
+const PRESET_REMINDERS = [10, 30, 60, 1440];
 
 export default function ReminderConfig() {
   const { reminders, setReminders } = useTimetable();
 
-  const toggle = (minutes) => {
-    if (reminders.includes(minutes)) {
-      setReminders(reminders.filter(r => r !== minutes));
-    } else {
-      setReminders([...reminders, minutes].sort((a, b) => a - b));
-    }
-  };
+  const toggle = useCallback((minutes) => {
+    const nextReminders = reminders.includes(minutes)
+      ? reminders.filter(r => r !== minutes)
+      : [...reminders, minutes].sort((a, b) => a - b);
+    setReminders(nextReminders);
+  }, [reminders, setReminders]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>

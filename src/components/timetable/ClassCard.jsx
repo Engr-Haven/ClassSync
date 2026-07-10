@@ -3,7 +3,7 @@ import { formatTime } from '../../utils/dateHelpers';
 export default function ClassCard({ cls, onClick, onDelete, compact = false }) {
   const handleDelete = (e) => {
     e.stopPropagation();
-    if (window.confirm(`Delete "${cls.name}"?`)) onDelete(cls.id);
+    onDelete(cls.id, cls.name);
   };
 
   if (compact) {
@@ -38,7 +38,7 @@ export default function ClassCard({ cls, onClick, onDelete, compact = false }) {
           {cls.calendarEventId && (
             <span title="Synced to Google Calendar" style={{ color: 'var(--color-success)', lineHeight: 1 }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-                <path d="M20 6L9 17l-5-5"/>
+                <path d="M20 6L9 17l-5-5" />
               </svg>
             </span>
           )}
@@ -50,7 +50,7 @@ export default function ClassCard({ cls, onClick, onDelete, compact = false }) {
             aria-label="Delete class"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-              <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/>
+              <polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6M14 11v6" /><path d="M9 6V4h6v2" />
             </svg>
           </button>
         </div>

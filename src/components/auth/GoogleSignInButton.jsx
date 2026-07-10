@@ -1,34 +1,13 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
-import { useToast } from '../ui/Toast';
+import { useSignInHandler } from '../../hooks/useSignInHandler';
 import Spinner from '../ui/Spinner';
 
 export default function GoogleSignInButton({ size = 'lg' }) {
-  const { signIn } = useAuth();
-  const { addToast } = useToast();
-  const navigate = useNavigate();
-  const [loading, setLoading] = useState(false);
-
-  const handleSignIn = async () => {
-    setLoading(true);
-    try {
-      await signIn();
-      addToast('Welcome to ClassSync! 🎉', 'success');
-      navigate('/dashboard');
-    } catch (err) {
-      const msg = err.message?.includes('popup_closed')
-        ? 'Sign-in cancelled.'
-        : err.message || 'Sign-in failed. Please try again.';
-      addToast(msg, 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { loading, handleSignIn } = useSignInHandler();
 
   return (
     <button
       id="google-sign-in-btn"
+      type="button"
       onClick={handleSignIn}
       disabled={loading}
       className={`btn btn-${size}`}

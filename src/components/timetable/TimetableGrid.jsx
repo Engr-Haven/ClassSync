@@ -1,14 +1,30 @@
-import { useState } from 'react';
+import { useState, forwardRef, useImperativeHandle } from 'react';
 import { useTimetable } from '../../context/TimetableContext';
 import ClassCard from './ClassCard';
 import AddClassModal from './AddClassModal';
+import ConfirmDialog, { useConfirm } from '../ui/ConfirmDialog';
 import { DAYS, DAYS_SHORT } from '../../utils/dateHelpers';
 
-export default function TimetableGrid() {
+const TimetableGrid = forwardRef(function TimetableGrid(_props, ref) {
   const { classes, addClass, editClass, deleteClass } = useTimetable();
-  const [modalOpen,  setModalOpen]  = useState(false);
+  const [confirmProps, askConfirm] = useConfirm();
+  const [modalOpen, setModalOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
   const [defaultDay, setDefaultDay] = useState('MONDAY');
+
+  const handleDelete = async (id, name) => {
+    const ok = await askConfirm({
+      title: 'Delete Class?',
+      message: `Are you sure you want to delete "${name}"?`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (ok) deleteClass(id);
+  };
+
+  useImperativeHandle(ref, () => ({
+    openAdd: (day) => openAdd(day || 'MONDAY'),
+  }));
 
   const openAdd = (day) => {
     setEditTarget(null);
@@ -30,19 +46,17 @@ export default function TimetableGrid() {
 
   return (
     <>
-      {/* Desktop grid (Mon–Sat) */}
       <div style={{ overflowX: 'auto' }}>
         <div style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(6, 1fr)',
+          gridTemplateColumns: 'repeat(7, 1fr)',
           gap: '1px',
           background: 'var(--color-border)',
           borderRadius: 'var(--radius-lg)',
           overflow: 'hidden',
-          minWidth: 640,
+          minWidth: 740,
         }}>
-          {/* Day headers */}
-          {DAYS.slice(0, 6).map((day, i) => (
+          {DAYS.slice(0, 7).map((day, i) => (
             <div key={day} style={{
               background: 'var(--color-surface)',
               padding: '0.75rem 0.5rem',
@@ -55,8 +69,7 @@ export default function TimetableGrid() {
             </div>
           ))}
 
-          {/* Class columns */}
-          {DAYS.slice(0, 6).map((day) => (
+          {DAYS.slice(0, 7).map((day) => (
             <div key={day} style={{
               background: 'var(--color-card)',
               minHeight: 180,
@@ -70,7 +83,7 @@ export default function TimetableGrid() {
                   key={cls.id}
                   cls={cls}
                   onClick={() => openEdit(cls)}
-                  onDelete={deleteClass}
+                  onDelete={handleDelete}
                 />
               ))}
               <button
@@ -90,7 +103,7 @@ export default function TimetableGrid() {
                 aria-label={`Add class on ${day}`}
               >
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-                  <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+                  <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
                 </svg>
                 Add
               </button>
@@ -101,10 +114,14 @@ export default function TimetableGrid() {
 
       <AddClassModal
         isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={() => { setModalOpen(false); setEditTarget(null); }}
         onSave={handleSave}
-        editClass={editTarget ? { ...editTarget } : { dayOfWeek: defaultDay }}
+        editClass={editTarget ? { ...editTarget } : null}
+        defaultDay={editTarget ? undefined : defaultDay}
       />
+      <ConfirmDialog {...confirmProps} />
     </>
   );
-}
+});
+
+export default TimetableGrid;

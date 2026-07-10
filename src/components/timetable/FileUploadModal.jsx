@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react';
 import Modal from '../ui/Modal';
 import Spinner from '../ui/Spinner';
+import ConfirmDialog, { useConfirm } from '../ui/ConfirmDialog';
 import { useTimetable } from '../../context/TimetableContext';
 import { useToast } from '../ui/Toast';
 import { extractTextFromFile, parseTimetableText } from '../../utils/timetableParser';
@@ -9,6 +10,7 @@ import { formatTime, DAYS_SHORT } from '../../utils/dateHelpers';
 export default function FileUploadModal({ isOpen, onClose }) {
   const { classes, bulkImport, clearAll } = useTimetable();
   const { addToast } = useToast();
+  const [confirmProps, askConfirm] = useConfirm();
   const fileInputRef = useRef(null);
 
   const [file, setFile] = useState(null);
@@ -71,8 +73,15 @@ export default function FileUploadModal({ isOpen, onClose }) {
     handleClose();
   };
 
-  const handleImportClear = () => {
+  const handleImportClear = async () => {
     if (!parsed || parsed.length === 0) return;
+    const ok = await askConfirm({
+      title: 'Replace timetable?',
+      message: `This will replace all ${existingCount} existing class${existingCount > 1 ? 'es' : ''} with ${parsed.length} from this file. This cannot be undone.`,
+      confirmLabel: 'Replace',
+      danger: true,
+    });
+    if (!ok) return;
     clearAll();
     bulkImport(parsed);
     addToast(`Replaced timetable with ${parsed.length} class${parsed.length > 1 ? 'es' : ''} from ${file.name}.`, 'success');
@@ -117,7 +126,7 @@ export default function FileUploadModal({ isOpen, onClose }) {
               color: 'var(--color-primary-light)',
             }}>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/>
+                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="12" y1="18" x2="12" y2="12" /><line x1="9" y1="15" x2="15" y2="15" />
               </svg>
             </div>
             <p style={{ fontWeight: 600, color: 'var(--color-text)', marginBottom: '0.3rem' }}>
@@ -143,7 +152,7 @@ export default function FileUploadModal({ isOpen, onClose }) {
             style={{ width: '100%', justifyContent: 'center' }}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
             </svg>
             Parse Timetable
           </button>
@@ -198,7 +207,7 @@ export default function FileUploadModal({ isOpen, onClose }) {
                   {parsed.map((cls, i) => (
                     <tr key={i} style={{ borderBottom: '1px solid var(--color-border)', background: i % 2 === 0 ? 'transparent' : 'var(--color-surface)' }}>
                       <td style={{ padding: '0.6rem 0.75rem', fontWeight: 600, color: cls.color }}>
-                        {DAYS_SHORT[['MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY'].indexOf(cls.dayOfWeek)] || cls.dayOfWeek}
+                        {DAYS_SHORT[['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'].indexOf(cls.dayOfWeek)] || cls.dayOfWeek}
                       </td>
                       <td style={{ padding: '0.6rem 0.75rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
                         {formatTime(cls.startTime)} – {formatTime(cls.endTime)}
@@ -228,7 +237,7 @@ export default function FileUploadModal({ isOpen, onClose }) {
                   style={{ width: '100%', justifyContent: 'center' }}
                 >
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-                    <path d="M20 6L9 17l-5-5"/>
+                    <path d="M20 6L9 17l-5-5" />
                   </svg>
                   Import {parsed.length} class{parsed.length !== 1 ? 'es' : ''}
                   {existingCount > 0 ? ` (add to ${existingCount} existing)` : ''}
@@ -242,7 +251,7 @@ export default function FileUploadModal({ isOpen, onClose }) {
                     style={{ width: '100%', justifyContent: 'center' }}
                   >
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" />
                     </svg>
                     Replace existing timetable
                   </button>
@@ -258,6 +267,7 @@ export default function FileUploadModal({ isOpen, onClose }) {
           After importing, you can edit or delete individual classes in the grid view.
         </p>
       </div>
+      <ConfirmDialog {...confirmProps} />
     </Modal>
   );
 }

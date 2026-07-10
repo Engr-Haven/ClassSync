@@ -3,17 +3,22 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useToast } from '../ui/Toast';
+import { useSignInHandler } from '../../hooks/useSignInHandler';
+import { useTimetable } from '../../context/TimetableContext';
 import Spinner from '../ui/Spinner';
 
+
 export default function Navbar() {
-  const { user, isAuthenticated, signIn, signOut } = useAuth();
+  const { user, isAuthenticated, signOut } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { addToast } = useToast();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [signingIn, setSigningIn] = useState(false);
+  const { loading: signingIn, handleSignIn } = useSignInHandler();
+  const { clearAll } = useTimetable();
 
   const handleSignOut = () => {
+    clearAll();
     signOut();
     addToast('Signed out successfully', 'info');
     navigate('/');
@@ -23,7 +28,7 @@ export default function Navbar() {
   return (
     <nav style={{
       position: 'sticky', top: 0, zIndex: 100,
-      background: 'rgba(8,11,20,0.85)',
+      background: 'color-mix(in srgb, var(--color-bg) 85%, transparent)',
       backdropFilter: 'blur(16px)',
       borderBottom: '1px solid var(--color-border)',
     }}>
@@ -159,19 +164,7 @@ export default function Navbar() {
           ) : (
             <button
               id="navbar-sign-in-btn"
-              onClick={async () => {
-                setSigningIn(true);
-                try {
-                  await signIn();
-                  addToast('Welcome to ClassSync!', 'success');
-                  navigate('/dashboard');
-                } catch (err) {
-                  const msg = err.message?.includes('popup_closed') ? 'Sign-in cancelled.' : 'Sign-in failed.';
-                  addToast(msg, 'error');
-                } finally {
-                  setSigningIn(false);
-                }
-              }}
+              onClick={handleSignIn}
               disabled={signingIn}
               className="btn btn-secondary btn-sm"
               style={{ textDecoration: 'none', gap: '0.4rem' }}

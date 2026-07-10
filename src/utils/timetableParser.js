@@ -12,9 +12,9 @@
 /* ── Day normalization ── */
 const DAY_NAMES = {
   MON: 'MONDAY', MONDAY: 'MONDAY',
-  TUE: 'TUESDAY', TUES: 'TUESDAY', TUESDAY: 'TUESDAY',
-  WED: 'WEDNESDAY', WEDS: 'WEDNESDAY', WEDNESDAY: 'WEDNESDAY',
-  THU: 'THURSDAY', THUR: 'THURSDAY', THURS: 'THURSDAY', THURSDAY: 'THURSDAY',
+  TUE: 'TUESDAY', TUES: 'TUESDAY', TUESDAY: 'TUESDAY', T: 'TUESDAY',
+  WED: 'WEDNESDAY', WEDS: 'WEDNESDAY', WEDNESDAY: 'WEDNESDAY', W: 'WEDNESDAY',
+  THU: 'THURSDAY', THUR: 'THURSDAY', THURS: 'THURSDAY', THURSDAY: 'THURSDAY', TH: 'THURSDAY', R: 'THURSDAY',
   FRI: 'FRIDAY', FRIDAY: 'FRIDAY',
   SAT: 'SATURDAY', SATURDAY: 'SATURDAY',
   SUN: 'SUNDAY', SUNDAY: 'SUNDAY',
@@ -128,20 +128,20 @@ function formatTime24(obj) {
 /* ── Time-range regex (handles "6:00 PM - 8:00 PM" and "09:00-11:00") ── */
 const TIME_RANGE_RE = /(\d{1,2}[.:]\d{2}\s*(?:am|pm)?)\s*[-–]\s*(\d{1,2}[.:]\d{2}\s*(?:am|pm)?)/i;
 
+/* ── Pre-compiled regexes ── */
+const DATE_PATTERN_RE = (() => {
+  const T = '\\d{1,2}[.:]\\d{2}\\s*(?:am|pm)?';
+  return new RegExp('^(.+?)\\s+(' + T + ')\\s*[-–]\\s*(' + T + ')(?:\\s+(.+))?$', 'i');
+})();
+
 /* ── Colour helpers ── */
 const CLASS_COLORS_HEX = [
   '#6366f1', '#06b6d4', '#10b981', '#f59e0b',
   '#f43f5e', '#a855f7', '#f97316', '#14b8a6',
 ];
-let colorIndex = 0;
-function nextColor() {
-  const c = CLASS_COLORS_HEX[colorIndex % CLASS_COLORS_HEX.length];
-  colorIndex += 1;
-  return c;
-}
 
 /* ── Cell content parser ── */
-function parseCellContent(text) {
+function parseCellContent(text, nextColor) {
   const clean = text.trim().replace(/\s+/g, ' ');
   if (!clean || /^(free|break|lunch|–|-)$/i.test(clean)) return null;
 
@@ -149,7 +149,6 @@ function parseCellContent(text) {
   let name = clean;
   let location = '';
 
-  // "CSC101 - Introduction to Programming (Room 204)"
   const codeMatch = clean.match(/^([A-Z]{2,4}\s*\d{3,4})\s*[—–\-–]\s*(.+)/);
   if (codeMatch) {
     code = codeMatch[1].replace(/\s/g, '');
@@ -236,7 +235,7 @@ function extractDayFromText(text) {
 }
 
 /* ── Table format parser ── */
-function parseTableFormat(text) {
+function parseTableFormat(text, nextColor) {
   const lines = text.split('\n').filter(l => l.trim());
   const result = [];
 
@@ -261,13 +260,13 @@ function parseTableFormat(text) {
       break;
     }
   }
-  if (dayLineIdx === -1) return parseListFormat(text);
+  if (dayLineIdx === -1) return parseListFormat(text, nextColor);
 
   const dataLines = lines.slice(dayLineIdx + 1);
   let currentCells = {};
 
   for (const line of dataLines) {
-    const timeMatch = line.match(new RegExp('^(\\d{1,2}[.:]\\d{2}\\s*(?:am|pm)?)\\s*[-–]\\s*(\\d{1,2}[.:]\\d{2}\\s*(?:am|pm)?)'));
+    const timeMatch = line.match(new RegExp('^(\\d{1,2}[.:]\\d{2}\\s*(?:am|pm)?)\\s*[-–]\\s*(\\d{1,2}[.:]\\d{2}\\s*(?:am|pm)?)', 'i'));
     if (timeMatch) {
       for (const [, cls] of Object.entries(currentCells)) {
         if (cls) result.push(cls);
@@ -289,7 +288,7 @@ function parseTableFormat(text) {
         const cellContent = cells[ci].trim();
         if (!cellContent || /^(free|break|lunch|–|-)$/i.test(cellContent)) continue;
 
-        const parsed = parseCellContent(cellContent);
+        const parsed = parseCellContent(cellContent, nextColor);
         if (parsed) {
           currentCells[day] = { ...parsed, dayOfWeek: day, startTime, endTime };
         }
@@ -317,12 +316,12 @@ function parseTableFormat(text) {
 }
 
 /* ── List format parser ── */
-function parseListFormat(text) {
+function parseListFormat(text, nextColor) {
   const lines = text.split('\n').filter(l => l.trim());
   const result = [];
 
   // Primary patterns (day-name or date based)
-  const T = '\\\\d{1,2}[.:]\\\\d{2}\\\\s*(?:am|pm)?';
+  const T = '\\d{1,2}[.:]\\d{2}\\s*(?:am|pm)?';
   const D = '(MON|TUE|WED|THU|FRI|SAT|SUN|MONDAY|TUESDAY|WEDNESDAY|THURSDAY|FRIDAY|SATURDAY|SUNDAY)';
   const LINE_PATTERNS = [
     // "MONDAY 9:00-11:00 CSC101 ..."
@@ -336,7 +335,6 @@ function parseListFormat(text) {
   ];
 
   // Date-based pattern:  "Sep 1  9:00-11:00  CSC101  Room 204"
-  const DATE_PATTERN = new RegExp('^(.+?)\\s+(' + T + ')\\s*[-–]\\s*(' + T + ')(?:\\s+(.+))?$', 'i');
 
   for (const line of lines) {
     const trimmed = line.trim();
@@ -358,7 +356,7 @@ function parseListFormat(text) {
         day = normalizeDay(groups[0]);
         startTime = formatTime24(parseTimeToken(groups[1]));
         endTime = formatTime24(parseTimeToken(groups[2]));
-        const cell = parseCellContent(groups[3]);
+        const cell = parseCellContent(groups[3], nextColor);
         name = cell?.name || groups[3];
         code = cell?.code || '';
       } else if (pattern === LINE_PATTERNS[1]) {
@@ -371,7 +369,7 @@ function parseListFormat(text) {
         startTime = formatTime24(parseTimeToken(groups[0]));
         endTime = formatTime24(parseTimeToken(groups[1]));
         day = normalizeDay(groups[2]);
-        const cell = parseCellContent(groups[3]?.trim() || '');
+        const cell = parseCellContent(groups[3]?.trim() || '', nextColor);
         name = cell?.name || groups[3]?.trim() || 'Class';
         code = cell?.code || '';
       }
@@ -385,7 +383,7 @@ function parseListFormat(text) {
 
     if (!matched) {
       // Try date-based pattern:  "Sep 1  9:00-11:00  CSC101  Room 204"
-      const dm = trimmed.match(DATE_PATTERN);
+      const dm = trimmed.match(DATE_PATTERN_RE);
       if (dm) {
         const datePart = dm[1].trim();
         const startT = parseTimeToken(dm[2]);
@@ -394,7 +392,7 @@ function parseListFormat(text) {
 
         const day = extractDayFromText(datePart);
         if (day && startT && endT) {
-          const cell = parseCellContent(coursePart);
+          const cell = parseCellContent(coursePart, nextColor);
           result.push({
             name: cell?.name || coursePart || 'Class',
             code: cell?.code || '',
@@ -424,7 +422,7 @@ function parseListFormat(text) {
           const rest = (before + ' ' + after).trim();
           // Strip day/date-only rest to avoid using them as a course name
           const restClean = rest.replace(/(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\w*,\s*)?(?:\w+\s+\d{1,2}(?:,?\s*\d{4})?)/gi, '').trim();
-          const cell = restClean ? parseCellContent(restClean) : null;
+          const cell = restClean ? parseCellContent(restClean, nextColor) : null;
           const hasCourseInfo = cell && cell.name && !/^(class|untitled)/i.test(cell.name);
           result.push({
             name: hasCourseInfo ? cell.name : 'Class',
@@ -442,6 +440,15 @@ function parseListFormat(text) {
   }
 
   return result;
+}
+
+function createColorSequence() {
+  let idx = 0;
+  return () => {
+    const c = CLASS_COLORS_HEX[idx % CLASS_COLORS_HEX.length];
+    idx += 1;
+    return c;
+  };
 }
 
 /* ── Merge duplicate/adjacent slots ── */
@@ -467,9 +474,9 @@ function mergeClasses(classes) {
 
 /* ── Main entry point ── */
 export function parseTimetableText(text) {
-  colorIndex = 0;
+  const nextColor = createColorSequence();
   const format = detectFormat(text);
-  const raw = format === 'table' ? parseTableFormat(text) : parseListFormat(text);
+  const raw = format === 'table' ? parseTableFormat(text, nextColor) : parseListFormat(text, nextColor);
   const merged = mergeClasses(raw);
   return merged;
 }
@@ -492,7 +499,25 @@ export async function extractTextFromFile(file) {
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
       const content = await page.getTextContent();
-      text += content.items.map(item => item.str).join(' ') + '\n';
+      // Group items by Y position to reconstruct lines, then join with tabs
+      // to preserve column boundaries for the table parser
+      const items = content.items;
+      const rows = [];
+      let curRow = null;
+      let prevY = null;
+      for (const item of items) {
+        const y = Math.round(/** @type {any} */ (item).transform[5]);
+        if (prevY === null || Math.abs(y - prevY) > 3) {
+          curRow = [];
+          rows.push(curRow);
+        }
+        curRow.push(item);
+        prevY = y;
+      }
+      for (const row of rows) {
+        row.sort((a, b) => a.transform[4] - b.transform[4]);
+        text += row.map(item => item.str).join('\t') + '\n';
+      }
     }
 
     return text;

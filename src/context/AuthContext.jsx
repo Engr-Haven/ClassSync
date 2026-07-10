@@ -6,6 +6,10 @@ const AuthContext = createContext(null);
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar';
 
+if (!GOOGLE_CLIENT_ID) {
+  throw new Error('VITE_GOOGLE_CLIENT_ID environment variable is required');
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [accessToken, setAccessToken] = useState(null);
@@ -13,20 +17,24 @@ export function AuthProvider({ children }) {
   const tokenClientRef = useRef(null);
   const resolveRef = useRef(null);
   const rejectRef = useRef(null);
+  const pendingRef = useRef(false);
+  const mountedRef = useRef(true);
 
   /* ── Load Google Identity Services script ── */
   useEffect(() => {
+    mountedRef.current = true;
     const existing = document.getElementById('gsi-script');
-    if (existing) { queueMicrotask(() => setLoading(false)); return; }
+    if (existing) { setLoading(false); return; } // eslint-disable-line react-hooks/set-state-in-effect
 
     const script = document.createElement('script');
     script.id = 'gsi-script';
     script.src = 'https://accounts.google.com/gsi/client';
     script.async = true;
     script.defer = true;
-    script.onload = () => setLoading(false);
-    script.onerror = () => setLoading(false);
+    script.onload = () => { if (mountedRef.current) setLoading(false); };
+    script.onerror = () => { if (mountedRef.current) setLoading(false); };
     document.body.appendChild(script);
+    return () => { mountedRef.current = false; };
   }, []);
 
   /* ── Restore session from localStorage ── */
@@ -35,12 +43,9 @@ export function AuthProvider({ children }) {
       const saved = localStorage.getItem('classsync_auth');
       if (saved) {
         const parsed = JSON.parse(saved);
-        // Token expiry check (expires_at stored as ms timestamp)
         if (parsed.expires_at && Date.now() < parsed.expires_at) {
-          queueMicrotask(() => {
-            setUser(parsed.user);
-            setAccessToken(parsed.accessToken);
-          });
+          setUser(parsed.user); // eslint-disable-line react-hooks/set-state-in-effect
+          setAccessToken(parsed.accessToken);
         } else {
           localStorage.removeItem('classsync_auth');
         }
@@ -61,27 +66,49 @@ export function AuthProvider({ children }) {
         }
 
         const expiresAt = Date.now() + (response.expires_in ?? 3600) * 1000;
+        const newToken = response.access_token;
 
-        // Decode user info from id_token (JWT — no verify needed client-side)
-        fetch(`https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=${response.access_token}`)
+        fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+          headers: { Authorization: `Bearer ${newToken}` },
+        })
           .then(r => r.json())
           .then(info => {
+            if (!mountedRef.current) return;
             const userData = {
               name: info.name || 'Student',
               email: info.email || '',
               picture: info.picture || '',
             };
             setUser(userData);
-            setAccessToken(response.access_token);
+            setAccessToken(newToken);
             localStorage.setItem('classsync_auth', JSON.stringify({
               user: userData,
-              accessToken: response.access_token,
+              accessToken: newToken,
               expires_at: expiresAt,
             }));
-            resolveRef.current?.(userData);
+            // Resolve with the new access token so callers can use it
+            // immediately without waiting for a React state re-render.
+            resolveRef.current?.(newToken);
           })
           .catch(err => rejectRef.current?.(err));
       },
+    });
+  }, []);
+
+  /* ── Auto-init token client when GIS loads with a restored session ── */
+  useEffect(() => {
+    if (!loading && user) initTokenClient();
+  }, [loading, user, initTokenClient]);
+
+  const refreshAccessToken = useCallback(() => {
+    return new Promise((resolve, reject) => {
+      if (!window.google || !tokenClientRef.current) {
+        reject(new Error('Google Identity Services not available'));
+        return;
+      }
+      resolveRef.current = resolve;
+      rejectRef.current = reject;
+      tokenClientRef.current.requestAccessToken({ prompt: '' });
     });
   }, []);
 
@@ -91,11 +118,16 @@ export function AuthProvider({ children }) {
         reject(new Error('Google Identity Services not loaded'));
         return;
       }
+      if (pendingRef.current) {
+        reject(new Error('Sign-in already in progress'));
+        return;
+      }
+      pendingRef.current = true;
       initTokenClient();
       resolveRef.current = resolve;
       rejectRef.current = reject;
       tokenClientRef.current?.requestAccessToken({ prompt: 'consent' });
-    });
+    }).finally(() => { pendingRef.current = false; });
   }, [initTokenClient]);
 
   const signOut = useCallback(() => {
@@ -114,6 +146,7 @@ export function AuthProvider({ children }) {
     loading,
     signIn,
     signOut,
+    refreshAccessToken,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

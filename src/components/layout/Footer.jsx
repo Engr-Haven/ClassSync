@@ -8,7 +8,7 @@ export default function Footer() {
       fontSize: '0.8rem',
     }}>
       <p>
-        ClassSync &copy; {new Date().getFullYear()} &mdash; Built for students who never miss a class.
+        ClassSync © {new Date().getFullYear()} — Built for students who never miss a class.
       </p>
     </footer>
   );

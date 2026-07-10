@@ -2,41 +2,53 @@ import { useCalendarSync } from '../../hooks/useCalendarSync';
 import { useTimetable } from '../../context/TimetableContext';
 import { useToast } from '../ui/Toast';
 import Spinner from '../ui/Spinner';
+import ConfirmDialog, { useConfirm } from '../ui/ConfirmDialog';
 
 export default function SyncButton() {
   const { classes, semesterStart, semesterEnd, reminders } = useTimetable();
   const { syncAll, unsyncAll, syncStatus, syncProgress, syncError, syncedCount, isSynced } = useCalendarSync();
   const { addToast } = useToast();
+  const [confirmProps, askConfirm] = useConfirm();
 
-  const hasClasses   = classes.length > 0;
-  const hasSemester  = semesterStart && semesterEnd && semesterStart < semesterEnd;
+  const hasClasses = classes.length > 0;
+  const hasSemester = semesterStart && semesterEnd && semesterStart < semesterEnd;
   const hasReminders = reminders.length > 0;
-  const canSync      = hasClasses && hasSemester && hasReminders;
-  const isSyncing    = syncStatus === 'syncing';
+  const canSync = hasClasses && hasSemester && hasReminders;
+  const isSyncing = syncStatus === 'syncing';
 
   const handleSync = async () => {
     try {
-      await syncAll();
-      addToast(`✓ ${classes.length} class${classes.length > 1 ? 'es' : ''} synced to Google Calendar!`, 'success', 6000);
+      const result = await syncAll();
+      if (result.success) {
+        addToast(`✓ ${classes.length} class${classes.length > 1 ? 'es' : ''} synced to Google Calendar!`, 'success', 6000);
+      } else {
+        addToast(result.error || 'Sync failed. Please try again.', 'error');
+      }
     } catch (err) {
-      addToast(err.message || 'Sync failed. Please try again.', 'error');
+      addToast(err?.message || 'Sync failed. Please try again.', 'error');
     }
   };
 
   const handleUnsync = async () => {
-    if (!window.confirm('Remove all ClassSync events from Google Calendar?')) return;
+    const ok = await askConfirm({
+      title: 'Remove from Google Calendar?',
+      message: 'This will delete all ClassSync events from your Google Calendar. You can re-sync them at any time.',
+      confirmLabel: 'Remove events',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await unsyncAll();
       addToast('All events removed from Google Calendar.', 'info');
-    } catch {
-      addToast('Failed to remove events.', 'error');
+    } catch (err) {
+      addToast(err?.message || 'Failed to remove events.', 'error');
     }
   };
 
   /* Validation hints */
   const hints = [];
-  if (!hasClasses)   hints.push('Add at least one class');
-  if (!hasSemester)  hints.push('Set valid semester dates');
+  if (!hasClasses) hints.push('Add at least one class');
+  if (!hasSemester) hints.push('Set valid semester dates');
   if (!hasReminders) hints.push('Choose a reminder time');
 
   return (
@@ -62,7 +74,7 @@ export default function SyncButton() {
           fontSize: '0.82rem', color: 'var(--color-error)',
         }}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" style={{ flexShrink: 0, marginTop: 1 }}>
-            <circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/>
+            <circle cx="12" cy="12" r="10" /><path d="M15 9l-6 6M9 9l6 6" />
           </svg>
           {syncError}
         </div>
@@ -88,14 +100,14 @@ export default function SyncButton() {
         ) : syncStatus === 'success' || isSynced ? (
           <>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-              <path d="M20 6L9 17l-5-5"/>
+              <path d="M20 6L9 17l-5-5" />
             </svg>
             Re-sync to Google Calendar
           </>
         ) : (
           <>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-              <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/>
+              <polyline points="23 4 23 10 17 10" /><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10" />
             </svg>
             Sync to Google Calendar
           </>
@@ -111,11 +123,13 @@ export default function SyncButton() {
           style={{ width: '100%', justifyContent: 'center' }}
         >
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-            <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/>
+            <polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14H6L5 6" />
           </svg>
           Remove from Google Calendar
         </button>
       )}
+
+      <ConfirmDialog {...confirmProps} />
     </div>
   );
 }
